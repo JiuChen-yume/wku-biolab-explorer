@@ -35,6 +35,7 @@ import { equipmentData } from './data/equipment';
 import { tutorialData, safetyRules, quizSets } from './data/content';
 import { Equipment, QuizAttemptSummary, Student, QuizSet, QuizQuestion } from './types';
 import LoginPage from './LoginPage';
+import { QuizAttemptsForm, StudentsForm } from './StudentRecords';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -71,6 +72,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [authToken, setAuthToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY) || '');
+  const [managementToken, setManagementToken] = useState('');
   const [studentNumber, setStudentNumber] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -99,6 +101,33 @@ const currentQuizQuestions = activeQuizQuestions;
     window.history.pushState({}, '', path);
     setCurrentPath(path);
   };
+
+  const canManageRecords = Boolean(authToken && managementToken === authToken);
+  const isStudentsForm = currentPath === '/manage/students';
+  const isAttemptsForm = currentPath === '/manage/quiz-attempts';
+  const isRecordForm = isStudentsForm || isAttemptsForm;
+
+  const selectTab = (tab: Tab) => {
+    if (isRecordForm) goTo('/');
+    setActiveTab(tab);
+  };
+
+  useEffect(() => {
+    if (!authToken) return;
+    const controller = new AbortController();
+    fetch('/api/management/access', {
+      headers: { Authorization: `Bearer ${authToken}` },
+      signal: controller.signal,
+    })
+      .then(response => response.ok ? response.json() : null)
+      .then(result => {
+        if (!controller.signal.aborted) setManagementToken(result?.allowed ? authToken : '');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setManagementToken('');
+      });
+    return () => controller.abort();
+  }, [authToken]);
 
   const filteredEquipment = equipmentData.filter(item => {
     const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
@@ -305,6 +334,7 @@ const currentQuizQuestions = activeQuizQuestions;
 
   const handleLogout = () => {
     setStudent(null);
+    setManagementToken('');
     setAuthToken('');
     setAttempts([]);
     setActiveTab('home');
@@ -944,7 +974,7 @@ const currentQuizQuestions = activeQuizQuestions;
       <nav className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between h-16 items-center">
-            <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab('home')}>
+            <div className="flex items-center gap-3 cursor-pointer" onClick={() => selectTab('home')}>
               <div className="bg-[#003366] p-2 rounded-lg shadow-lg">
                 <Beaker className="text-white w-6 h-6" />
               </div>
@@ -965,10 +995,10 @@ const currentQuizQuestions = activeQuizQuestions;
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as Tab)}
+                  onClick={() => selectTab(tab.id as Tab)}
                   className={cn(
                     "text-sm font-bold flex items-center gap-2 px-3 py-2 rounded-xl transition-all",
-                    activeTab === tab.id ? "text-[#003366] bg-blue-50" : "text-slate-500 hover:text-[#003366] hover:bg-slate-50"
+                    !isRecordForm && activeTab === tab.id ? "text-[#003366] bg-blue-50" : "text-slate-500 hover:text-[#003366] hover:bg-slate-50"
                   )}
                 >
                   {tab.icon}
@@ -999,22 +1029,60 @@ const currentQuizQuestions = activeQuizQuestions;
         </div>
       </nav>
 
+      {canManageRecords && (
+        <nav aria-label={t('Record management', '记录管理')} className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap gap-2 px-4 py-2 sm:px-6 lg:px-8">
+            {[
+              { path: '/manage/students', label: t('Students', '学生管理') },
+              { path: '/manage/quiz-attempts', label: t('Quiz Attempts', '测验记录') },
+            ].map(item => (
+              <a key={item.path} href={item.path} aria-current={currentPath === item.path ? 'page' : undefined}
+                onClick={event => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  goTo(item.path);
+                }}
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-[#003366] hover:bg-blue-50 aria-[current=page]:bg-blue-50">
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </nav>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            {activeTab === 'home' && renderHome()}
-            {activeTab === 'equipment' && renderEquipment()}
-            {activeTab === 'tutorials' && renderTutorials()}
-            {activeTab === 'safety' && renderSafety()}
-            {activeTab === 'quiz' && renderQuiz()}
-          </motion.div>
-        </AnimatePresence>
+        {isRecordForm ? (
+          <div key={currentPath}>
+            {isStudentsForm ? (
+              <StudentsForm key={authToken} token={authToken} language={language} onStudentUpdated={(id, name) => {
+                if (id === student.id) {
+                  const updatedStudent = { ...student, name };
+                  localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(updatedStudent));
+                  setStudent(updatedStudent);
+                }
+              }} />
+            ) : (
+              <QuizAttemptsForm key={authToken} token={authToken} language={language}
+                onAttemptDeleted={id => setAttempts(current => current.filter(attempt => attempt.id !== id))} />
+            )}
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.2 }}
+            >
+              {activeTab === 'home' && renderHome()}
+              {activeTab === 'equipment' && renderEquipment()}
+              {activeTab === 'tutorials' && renderTutorials()}
+              {activeTab === 'safety' && renderSafety()}
+              {activeTab === 'quiz' && renderQuiz()}
+            </motion.div>
+          </AnimatePresence>
+        )}
       </main>
 
       {/* Equipment Detail Modal */}

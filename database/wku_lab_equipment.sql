@@ -1,20 +1,14 @@
--- ============================================
--- WKU 生物实验器材教学系统 - 完整数据库
--- 基础设备(17台) + 高端仪器(23台) = 共40台
--- 包含全部40台设备的操作步骤（中英文）
--- ============================================
+-- WKU BioLab Explorer. Run in the selected MySQL 8 database.
+-- This file installs the six tables and the equipment catalog.
+-- Import penny_demo_data.sql separately to add fictional students and quiz data.
 
--- ============================================
--- 1. 器材主表
--- ============================================
 CREATE TABLE IF NOT EXISTS equipment (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    image_url VARCHAR(500)
-);
+    image_url VARCHAR(500) NOT NULL,
+    CONSTRAINT uq_equipment_image_url UNIQUE (image_url),
+    CONSTRAINT chk_equipment_image_url CHECK (CHAR_LENGTH(TRIM(image_url)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================
--- 2. 器材翻译表（中英文）
--- ============================================
 CREATE TABLE IF NOT EXISTS equipment_translations (
     id INT AUTO_INCREMENT PRIMARY KEY,
     equipment_id INT NOT NULL,
@@ -23,65 +17,66 @@ CREATE TABLE IF NOT EXISTS equipment_translations (
     purpose TEXT,
     usage_scenario TEXT,
     precautions TEXT,
-    FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-);
+    CONSTRAINT uq_equipment_translation UNIQUE (equipment_id, language_code),
+    CONSTRAINT chk_equipment_translation_language CHECK (CHAR_LENGTH(TRIM(language_code)) > 0),
+    CONSTRAINT chk_equipment_translation_name CHECK (CHAR_LENGTH(TRIM(name)) > 0),
+    CONSTRAINT fk_equipment_translation_equipment
+        FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================
--- 3. 操作步骤表
--- ============================================
 CREATE TABLE IF NOT EXISTS operation_steps (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    equipment_id INT,
+    equipment_id INT NOT NULL,
     step_order INT NOT NULL,
     language_code VARCHAR(10) NOT NULL,
     description TEXT NOT NULL,
     tip TEXT,
-    FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
-);
+    CONSTRAINT uq_operation_step UNIQUE (equipment_id, language_code, step_order),
+    CONSTRAINT chk_operation_step_order CHECK (step_order > 0),
+    CONSTRAINT chk_operation_step_language CHECK (CHAR_LENGTH(TRIM(language_code)) > 0),
+    CONSTRAINT fk_operation_step_equipment
+        FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================
--- 4. 学生表
--- ============================================
 CREATE TABLE IF NOT EXISTS students (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    student_number VARCHAR(30) NOT NULL UNIQUE,
+    student_number VARCHAR(30) NOT NULL,
     name VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_student_number UNIQUE (student_number),
+    CONSTRAINT chk_student_number CHECK (REGEXP_LIKE(student_number, '^[A-Za-z0-9_-]{3,30}$', 'c')),
+    CONSTRAINT chk_student_name CHECK (CHAR_LENGTH(TRIM(name)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================
--- 5. 测试记录表
--- ============================================
 CREATE TABLE IF NOT EXISTS quiz_attempts (
     id INT AUTO_INCREMENT PRIMARY KEY,
     student_id INT NOT NULL,
+    attempt_ref CHAR(36) NOT NULL DEFAULT (UUID()),
     quiz_type VARCHAR(50) NOT NULL DEFAULT 'general',
     score INT NOT NULL,
     total_questions INT NOT NULL,
-    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
-);
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_quiz_attempt_ref UNIQUE (attempt_ref),
+    CONSTRAINT chk_quiz_attempt_type CHECK (CHAR_LENGTH(TRIM(quiz_type)) > 0),
+    CONSTRAINT chk_quiz_attempt_score CHECK (total_questions BETWEEN 1 AND 100 AND score BETWEEN 0 AND total_questions),
+    CONSTRAINT fk_quiz_attempt_student
+        FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================
--- 6. 每题作答记录表
--- ============================================
 CREATE TABLE IF NOT EXISTS quiz_answers (
     id INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id INT NOT NULL,
     question_id VARCHAR(50) NOT NULL,
     selected_answer INT NOT NULL,
     is_correct BOOLEAN NOT NULL,
-    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
-);
-
--- ============================================
--- 示例学生账号
--- 密码分别为：wku123 / biolab123
--- ============================================
-INSERT IGNORE INTO students (id, student_number, name, password_hash) VALUES
-(1, '20260001', '张同学', SHA2('wku123', 256)),
-(2, '20260002', '李同学', SHA2('biolab123', 256));
+    CONSTRAINT uq_quiz_answer UNIQUE (attempt_id, question_id),
+    CONSTRAINT chk_quiz_answer_question CHECK (CHAR_LENGTH(TRIM(question_id)) > 0),
+    CONSTRAINT chk_quiz_answer_selection CHECK (selected_answer >= 0),
+    CONSTRAINT chk_quiz_answer_correct CHECK (is_correct IN (0, 1)),
+    CONSTRAINT fk_quiz_answer_attempt
+        FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ============================================
 -- 插入器材基础信息（共40台）

@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
+import { studentRecordsRouter } from './student-records';
 
 dotenv.config();
 
@@ -87,6 +88,18 @@ const requireAuth = (req: AuthenticatedRequest, res: express.Response, next: exp
 if (isProduction && jwtSecret === 'dev-only-change-this-secret') {
   throw new Error('JWT_SECRET must be set in production.');
 }
+
+// Configure the exact identity of a previously registered operator on this database.
+const managementStudentId = Number(process.env.BIOLAB_ADMIN_STUDENT_ID);
+const managementStudentNumber = process.env.BIOLAB_ADMIN_STUDENT_NUMBER;
+
+app.use('/api/management', requireAuth, studentRecordsRouter(pool, (req: AuthenticatedRequest, res, next) => {
+  if (!req.user || !managementStudentNumber ||
+      req.user.studentId !== managementStudentId || req.user.studentNumber !== managementStudentNumber) {
+    return res.status(403).json({ message: 'Management access required.' });
+  }
+  next();
+}));
 
 app.get('/api/health', async (_req, res) => {
   try {

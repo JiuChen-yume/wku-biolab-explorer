@@ -1,0 +1,58 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="WKU BioLab ERD" id="biolab-erd">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1120" pageHeight="940" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="WKU BioLab Explorer entity-relationship diagram" style="text;html=1;align=left;fontSize=25;fontStyle=1;fontColor=#19314a;" vertex="1" parent="1">
+          <mxGeometry x="48" y="24" width="900" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="quiz-label" value="Student accounts and assessments" style="text;html=1;align=left;fontSize=15;fontStyle=1;fontColor=#19314a;" vertex="1" parent="1">
+          <mxGeometry x="48" y="75" width="460" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="equipment-label" value="Equipment catalog" style="text;html=1;align=left;fontSize=15;fontStyle=1;fontColor=#19314a;" vertex="1" parent="1">
+          <mxGeometry x="580" y="75" width="460" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="students" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;students&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;student_number&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(30)&lt;/td&gt;&lt;td&gt;UQ&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;name&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(100)&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;password_hash&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(255)&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;created_at&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TIMESTAMP&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="48" y="110" width="430" height="151" as="geometry" />
+        </mxCell>
+        <mxCell id="equipment" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;equipment&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;image_url&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(500)&lt;/td&gt;&lt;td&gt;UQ&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="580" y="110" width="430" height="79" as="geometry" />
+        </mxCell>
+        <mxCell id="quiz_attempts" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;quiz_attempts&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;student_id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;FK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;attempt_ref&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;CHAR(36)&lt;/td&gt;&lt;td&gt;UQ&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;quiz_type&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(50)&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;score&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;total_questions&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;submitted_at&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TIMESTAMP&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="48" y="380" width="430" height="199" as="geometry" />
+        </mxCell>
+        <mxCell id="equipment_translations" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;equipment_translations&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;equipment_id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;FK UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;language_code&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(10)&lt;/td&gt;&lt;td&gt;UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;name&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(100)&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;purpose&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TEXT&lt;/td&gt;&lt;td&gt;NULL&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;usage_scenario&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TEXT&lt;/td&gt;&lt;td&gt;NULL&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;precautions&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TEXT&lt;/td&gt;&lt;td&gt;NULL&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="580" y="380" width="430" height="199" as="geometry" />
+        </mxCell>
+        <mxCell id="quiz_answers" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;quiz_answers&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;attempt_id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;FK UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;question_id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(50)&lt;/td&gt;&lt;td&gt;UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;selected_answer&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;is_correct&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;BOOLEAN&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="48" y="690" width="430" height="151" as="geometry" />
+        </mxCell>
+        <mxCell id="operation_steps" value="&lt;table width=&quot;425&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td colspan=&quot;3&quot; bgcolor=&quot;#e9f1f9&quot;&gt;&lt;b&gt;operation_steps&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;PK&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;equipment_id&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;FK UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;step_order&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;INT&lt;/td&gt;&lt;td&gt;UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;language_code&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;VARCHAR(10)&lt;/td&gt;&lt;td&gt;UQ*&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;description&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TEXT&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td width=&quot;235&quot;&gt;tip&lt;/td&gt;&lt;td width=&quot;113&quot;&gt;TEXT&lt;/td&gt;&lt;td&gt;NULL&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=0;fontSize=14;fontFamily=Helvetica;fillColor=#ffffff;strokeColor=#64809b;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="580" y="690" width="430" height="175" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-quiz_attempts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=1.5;strokeColor=#32587b;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;fontSize=13;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="student_id" edge="1" parent="1" source="students" target="quiz_attempts">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-quiz_answers" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=1.5;strokeColor=#32587b;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;fontSize=13;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="attempt_id" edge="1" parent="1" source="quiz_attempts" target="quiz_answers">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-equipment_translations" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=1.5;strokeColor=#32587b;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;fontSize=13;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="equipment_id" edge="1" parent="1" source="equipment" target="equipment_translations">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-operation_steps" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=1.5;strokeColor=#32587b;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;fontSize=13;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" value="equipment_id" edge="1" parent="1" source="equipment" target="operation_steps">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1065" y="150" />
+              <mxPoint x="1065" y="760" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend" value="PK = primary key   FK = foreign key   UQ = unique   UQ* = composite unique key   NULL = optional&lt;br&gt;Each child row references one parent. Each parent can have zero or more child rows." style="text;html=1;align=left;fontSize=13;fontColor=#19314a;" vertex="1" parent="1">
+          <mxGeometry x="48" y="860" width="950" height="55" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
