@@ -31,9 +31,10 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { equipmentData } from './data/equipment';
 import { tutorialData, safetyRules, quizSets } from './data/content';
-import { Equipment, QuizAttemptSummary, Student, QuizSet, QuizQuestion } from './types';
+import { QuizAttemptSummary, Student, QuizSet, QuizQuestion } from './types';
+import { loadEquipmentCatalog, loadEquipmentDetails, type CatalogEquipment, type EquipmentDetails, type EquipmentLanguage } from './equipment-api';
+import { EquipmentControls, EquipmentEditor, OperationGuide } from './EquipmentManagement';
 import LoginPage from './LoginPage';
 import { QuizAttemptsForm, StudentsForm } from './StudentRecords';
 
@@ -45,9 +46,30 @@ type Tab = 'home' | 'equipment' | 'tutorials' | 'safety' | 'quiz';
 
 const STUDENT_STORAGE_KEY = 'wku-student';
 const TOKEN_STORAGE_KEY = 'wku-auth-token';
+const categoryLabels: Record<string, string> = {
+  All: '全部', Microscopy: '显微镜', Centrifugation: '离心', Molecular: '分子',
+  General: '通用', Glassware: '玻璃器皿', Safety: '安全',
+};
+const statusLabels = { Available: '可用', 'In Use': '使用中', Maintenance: '维护中' };
+
+function EquipmentImage({ source, fallback, alt, className }: {
+  source: string;
+  fallback?: string;
+  alt: string;
+  className: string;
+}) {
+  const [image, setImage] = useState<string | null>(source);
+  if (!image) {
+    return <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400" aria-hidden="true"><Microscope size={48} /></div>;
+  }
+  return (
+    <img src={image} alt={alt} className={className} referrerPolicy="no-referrer"
+      onError={() => setImage(fallback && image !== fallback ? fallback : null)} />
+  );
+}
 
 export default function App() {
-  const [language, setLanguage] = useState<'en' | 'zh'>('en');
+  const [language, setLanguage] = useState<EquipmentLanguage>('en');
 
   const t = <T,>(en: T, zh: T): T => language === 'en' ? en : zh;
 
@@ -56,7 +78,12 @@ export default function App() {
   });
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | null>(null);
+  const [catalog, setCatalog] = useState<CatalogEquipment[] | 'loading' | 'error'>('loading');
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [addingEquipment, setAddingEquipment] = useState(false);
+  const [selectedEquipment, setSelectedEquipment] = useState<CatalogEquipment | null>(null);
+  const [detailResult, setDetailResult] = useState<{ id: number; language: EquipmentLanguage; value: EquipmentDetails | 'error' } | null>(null);
+  const [detailRetry, setDetailRetry] = useState(0);
   const [isFunctionOpen, setIsFunctionOpen] = useState(true);   // 默认展开
   const [isVideoOpen, setIsVideoOpen] = useState(false);//新增
 
@@ -129,17 +156,75 @@ const currentQuizQuestions = activeQuizQuestions;
     return () => controller.abort();
   }, [authToken]);
 
-  const filteredEquipment = equipmentData.filter(item => {
-    const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
-    const query = searchQuery.toLowerCase();
-    const matchesSearch = item.name.toLowerCase().includes(query) || 
-                         item.nameZh.includes(query) ||
-                         item.description.toLowerCase().includes(query) ||
-                         item.descriptionZh.includes(query) ||
-                         item.model?.toLowerCase().includes(query) ||
-                         item.assetId?.toLowerCase().includes(query);
-    return matchesCategory && matchesSearch;
-  });
+  const isEquipmentCatalog = Boolean(student && authToken && currentPath !== '/login' && !isRecordForm && activeTab === 'equipment');
+  const selectedEquipmentId = selectedEquipment?.id;
+
+  useEffect(() => {
+    if (!isEquipmentCatalog) return;
+    const controller = new AbortController();
+    loadEquipmentCatalog(controller.signal)
+      .then(items => {
+        if (!controller.signal.aborted) setCatalog(items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalog('error');
+      });
+    return () => controller.abort();
+  }, [isEquipmentCatalog, catalogRetry]);
+
+  useEffect(() => {
+    if (!isEquipmentCatalog || selectedEquipmentId === undefined) return;
+    const controller = new AbortController();
+    loadEquipmentDetails(selectedEquipmentId, language, controller.signal)
+      .then(details => {
+        if (!controller.signal.aborted) setDetailResult({ id: selectedEquipmentId, language, value: details });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailResult({ id: selectedEquipmentId, language, value: 'error' });
+      });
+    return () => controller.abort();
+  }, [isEquipmentCatalog, selectedEquipmentId, language, detailRetry]);
+
+  const search = searchQuery.trim().toLowerCase();
+  const filteredEquipment = Array.isArray(catalog) ? catalog.filter(({ metadata, translations }) => {
+    const matchesCategory = selectedCategory === 'All' || metadata?.category === selectedCategory;
+    const searchFields = [translations.en?.name, translations.zh?.name, translations.en?.purpose,
+      translations.zh?.purpose, metadata?.model, metadata?.assetId];
+    return matchesCategory && (!search || searchFields.some(field => field?.toLowerCase().includes(search)));
+  }) : [];
+
+  const equipmentName = (item: CatalogEquipment) => item.translations[language]?.name
+    || t(item.translations.zh?.name, item.translations.en?.name) || `${t('Equipment', '设备')} #${item.id}`;
+  const equipmentDetails = detailResult?.id === selectedEquipmentId && detailResult?.language === language
+    ? detailResult.value : 'loading';
+  const selectedName = (typeof equipmentDetails === 'object' ? equipmentDetails.name : null)
+    || (selectedEquipment ? equipmentName(selectedEquipment) : '');
+  const selectedMetadata = selectedEquipment?.metadata;
+  const selectedImage = typeof equipmentDetails === 'object' ? equipmentDetails.imageUrl : selectedEquipment?.imageUrl;
+
+  const openEquipment = (item: CatalogEquipment) => {
+    setDetailResult(null);
+    setIsFunctionOpen(true);
+    setIsVideoOpen(false);
+    setSelectedEquipment(item);
+  };
+
+  const refreshDetail = () => {
+    setDetailResult(null);
+    setDetailRetry(value => value + 1);
+  };
+
+  const equipmentAdded = () => {
+    setAddingEquipment(false);
+    setSelectedCategory('All');
+    setSearchQuery('');
+    setCatalogRetry(value => value + 1);
+  };
+
+  const toggleEquipmentLanguage = () => {
+    setDetailResult(null);
+    setLanguage(language === 'en' ? 'zh' : 'en');
+  };
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname);
@@ -524,7 +609,7 @@ const currentQuizQuestions = activeQuizQuestions;
                   : "bg-white text-slate-600 border border-slate-200 hover:border-emerald-300"
               )}
             >
-              {t(cat, cat === 'All' ? '全部' : cat === 'Microscopy' ? '显微镜' : cat === 'Centrifugation' ? '离心' : cat === 'Molecular' ? '分子' : cat === 'General' ? '通用' : cat === 'Glassware' ? '玻璃器皿' : '安全')}
+              {t(cat, categoryLabels[cat])}
             </button>
           ))}
         </div>
@@ -540,9 +625,33 @@ const currentQuizQuestions = activeQuizQuestions;
         </div>
       </div>
 
+      {canManageRecords && (addingEquipment ? (
+        <EquipmentEditor key={language} token={authToken} language={language} onSaved={equipmentAdded} onCancel={() => setAddingEquipment(false)} />
+      ) : (
+        <button type="button" className="rounded-xl bg-[#003366] px-4 py-2 font-semibold text-white" onClick={() => setAddingEquipment(true)}>
+          {t('Add equipment', '新增器材')}
+        </button>
+      ))}
+
+      {catalog === 'loading' && <p role="status" className="py-12 text-center text-slate-500">{t('Loading equipment…', '正在加载器材…')}</p>}
+      {catalog === 'error' && (
+        <div className="py-12 text-center">
+          <p role="alert" className="text-slate-600">{t('Could not load the equipment catalog.', '无法加载器材目录。')}</p>
+          <button onClick={() => { setCatalog('loading'); setCatalogRetry(value => value + 1); }} className="mt-3 font-semibold text-[#003366] underline">
+            {t('Try again', '重试')}
+          </button>
+        </div>
+      )}
+      {Array.isArray(catalog) && filteredEquipment.length === 0 && (
+        <p role="status" className="py-12 text-center text-slate-500">{t('No matching equipment.', '没有匹配的器材。')}</p>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         <AnimatePresence mode="popLayout">
-          {filteredEquipment.map((item) => (
+          {filteredEquipment.map(item => {
+            const { metadata } = item;
+            const name = equipmentName(item);
+            return (
             <motion.div
               layout
               key={item.id}
@@ -551,34 +660,47 @@ const currentQuizQuestions = activeQuizQuestions;
               exit={{ opacity: 0, scale: 0.95 }}
               whileHover={{ y: -4 }}
               className="bg-white rounded-2xl border border-slate-200 overflow-hidden group cursor-pointer shadow-sm hover:shadow-xl transition-all"
-              onClick={() => setSelectedEquipment(item)}
+              role="button"
+              tabIndex={0}
+              onClick={() => openEquipment(item)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  openEquipment(item);
+                }
+              }}
             >
               <div className="aspect-[4/3] overflow-hidden relative">
-                <img 
-                  src={item.image} 
-                  alt={t(item.name, item.nameZh)}
+                <EquipmentImage
+                  key={item.imageUrl}
+                  source={item.imageUrl}
+                  fallback={metadata?.image}
+                  alt={name}
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  referrerPolicy="no-referrer"
                 />
-                <div className="absolute top-3 left-3">
-                  <span className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider text-emerald-700 border border-emerald-100">
-                    {t(item.category, item.category === 'Microscopy' ? '显微镜' : item.category === 'Centrifugation' ? '离心' : item.category === 'Molecular' ? '分子' : item.category === 'General' ? '通用' : item.category === 'Glassware' ? '玻璃器皿' : '安全')}
-                  </span>
-                </div>
+                {metadata && (
+                  <div className="absolute top-3 left-3">
+                    <span className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider text-emerald-700 border border-emerald-100">
+                      {t(metadata.category, categoryLabels[metadata.category])}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="p-5">
-                <div className="flex items-center justify-between mb-2">
-                  <span className={cn(
-                    "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider",
-                    item.status === 'Available' ? "bg-emerald-100 text-emerald-700" :
-                    item.status === 'In Use' ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
-                  )}>
-                    {t(item.status, item.status === 'Available' ? '可用' : item.status === 'In Use' ? '使用中' : '维护中')}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">{item.assetId}</span>
-                </div>
-                <h3 className="font-bold text-slate-900 mb-1 group-hover:text-[#003366] transition-colors">{t(item.name, item.nameZh)}</h3>
-                <p className="text-slate-500 text-xs mb-4 line-clamp-1">{item.model}</p>
+                {metadata && (
+                  <div className="flex items-center justify-between mb-2">
+                    <span className={cn(
+                      "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider",
+                      metadata.status === 'Available' ? "bg-emerald-100 text-emerald-700" :
+                      metadata.status === 'In Use' ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
+                    )}>
+                      {t(metadata.status, statusLabels[metadata.status])}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">{metadata.assetId}</span>
+                  </div>
+                )}
+                <h3 className="font-bold text-slate-900 mb-1 group-hover:text-[#003366] transition-colors">{name}</h3>
+                {metadata?.model && <p className="text-slate-500 text-xs mb-4 line-clamp-1">{metadata.model}</p>}
                 <div className="flex items-center justify-between pt-4 border-t border-slate-100">
                   <span className="text-xs font-bold text-[#003366] flex items-center gap-1">
                     {t('View Specs', '查看规格')} <ChevronRight size={14} />
@@ -586,7 +708,8 @@ const currentQuizQuestions = activeQuizQuestions;
                 </div>
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </AnimatePresence>
       </div>
     </div>
@@ -1007,7 +1130,7 @@ const currentQuizQuestions = activeQuizQuestions;
               ))}
               <div className="flex items-center gap-3 border-l border-slate-200 pl-6 ml-2">
                 <button
-                  onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
+                  onClick={toggleEquipmentLanguage}
                   className="text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-all text-slate-600 flex items-center gap-2"
                 >
                   <Waves size={14} className="text-[#C5B358]" />
@@ -1087,7 +1210,7 @@ const currentQuizQuestions = activeQuizQuestions;
 
       {/* Equipment Detail Modal */}
       <AnimatePresence>
-        {selectedEquipment && (
+        {isEquipmentCatalog && selectedEquipment && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
             <motion.div 
               initial={{ opacity: 0 }}
@@ -1100,42 +1223,73 @@ const currentQuizQuestions = activeQuizQuestions;
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="equipment-detail-title"
               className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row max-h-[90vh]"
             >
+              <button
+                type="button"
+                onClick={toggleEquipmentLanguage}
+                className="absolute top-4 right-16 z-10 rounded-full bg-white/90 px-3 py-2 text-xs font-semibold text-[#003366] shadow-sm"
+              >
+                {t('中文', 'English')}
+              </button>
               <button 
                 onClick={() => setSelectedEquipment(null)}
+                aria-label={t('Close equipment details', '关闭器材详情')}
                 className="absolute top-4 right-4 z-10 bg-white/80 backdrop-blur-sm p-2 rounded-full text-slate-600 hover:text-slate-900 transition-colors"
               >
                 <X size={20} />
               </button>
 
-              <div className="w-full md:w-1/2 bg-slate-100">
-                <img 
-                  src={selectedEquipment.image} 
-                  alt={selectedEquipment.name}
+              <div className="h-44 shrink-0 w-full bg-slate-100 md:h-auto md:w-1/2">
+                <EquipmentImage
+                  key={selectedImage}
+                  source={selectedImage ?? ''}
+                  fallback={selectedMetadata?.image}
+                  alt={selectedName}
                   className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
                 />
               </div>
 
-              <div className="w-full md:w-1/2 p-8 overflow-y-auto custom-scrollbar">
-                <div className="mb-8">
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[#003366] text-xs font-bold uppercase tracking-widest">
-                      {t(selectedEquipment.category, selectedEquipment.category === 'Microscopy' ? '显微镜' : selectedEquipment.category === 'Centrifugation' ? '离心' : selectedEquipment.category === 'Molecular' ? '分子' : selectedEquipment.category === 'General' ? '通用' : selectedEquipment.category === 'Glassware' ? '玻璃器皿' : '安全')}
-                    </span>
-                    <span className={cn(
-                      "text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider",
-                      selectedEquipment.status === 'Available' ? "bg-emerald-100 text-emerald-700" :
-                      selectedEquipment.status === 'In Use' ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
-                    )}>
-                      {t(selectedEquipment.status, selectedEquipment.status === 'Available' ? '可用' : selectedEquipment.status === 'In Use' ? '使用中' : '维护中')}
-                    </span>
-                  </div>
-                  <h2 className="text-3xl font-bold text-slate-900 mb-2">{t(selectedEquipment.name, selectedEquipment.nameZh)}</h2>
-                  <p className="text-slate-600 leading-relaxed mb-8">{t(selectedEquipment.description, selectedEquipment.descriptionZh)}</p>
+              <div className="min-h-0 w-full md:w-1/2 p-8 overflow-y-auto custom-scrollbar">
+                <div className="mb-8 pt-6">
+                  {selectedMetadata && (
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-[#003366] text-xs font-bold uppercase tracking-widest">
+                        {t(selectedMetadata.category, categoryLabels[selectedMetadata.category])}
+                      </span>
+                      <span className={cn(
+                        "text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider",
+                        selectedMetadata.status === 'Available' ? "bg-emerald-100 text-emerald-700" :
+                        selectedMetadata.status === 'In Use' ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
+                      )}>
+                        {t(selectedMetadata.status, statusLabels[selectedMetadata.status])}
+                      </span>
+                    </div>
+                  )}
+                  <h2 id="equipment-detail-title" className="text-3xl font-bold text-slate-900 mb-2">{selectedName}</h2>
                 </div>
-                {selectedEquipment.videoUrl && (
+                {equipmentDetails === 'loading' ? (
+                  <p role="status" className="text-slate-600">{t('Loading equipment details…', '正在加载器材详情…')}</p>
+                ) : equipmentDetails === 'error' ? (
+                  <div>
+                    <p role="alert" className="text-slate-600">{t('Could not load equipment details.', '无法加载器材详情。')}</p>
+                    <button onClick={refreshDetail} className="mt-3 font-semibold text-[#003366] underline">
+                      {t('Try again', '重试')}
+                    </button>
+                  </div>
+                ) : (<>
+                {canManageRecords && (
+                  <EquipmentControls key={`${equipmentDetails.id}:${language}`} token={authToken} language={language} details={equipmentDetails}
+                    onSaved={() => { refreshDetail(); setCatalogRetry(value => value + 1); }}
+                    onDeleted={() => {
+                      setSelectedEquipment(current => current?.id === equipmentDetails.id ? null : current);
+                      setCatalogRetry(value => value + 1);
+                    }} />
+                )}
+                {selectedMetadata?.videoUrl && (
   <div className="mb-8">
     <button
       onClick={() => setIsVideoOpen(!isVideoOpen)}
@@ -1161,9 +1315,9 @@ const currentQuizQuestions = activeQuizQuestions;
           <div className="pt-4 pb-2">
             <div className="aspect-video rounded-xl overflow-hidden shadow-md bg-slate-900">
               <iframe
-                src={selectedEquipment.videoUrl}  // ← 直接使用，不需要判断语言
+                src={selectedMetadata.videoUrl}
                 className="w-full h-full"
-                title={`${t(selectedEquipment.name, selectedEquipment.nameZh)} - Operation Tutorial`}
+                title={`${selectedName} - Operation Tutorial`}
                 frameBorder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
@@ -1180,7 +1334,7 @@ const currentQuizQuestions = activeQuizQuestions;
   </div>
 )}
 
-               {/* Function / 功能用途（Bullet Points） */}
+{(equipmentDetails.purpose || equipmentDetails.usageScenario) && (
 <div className="mb-8">
   <button
     onClick={() => setIsFunctionOpen(!isFunctionOpen)}
@@ -1204,71 +1358,50 @@ const currentQuizQuestions = activeQuizQuestions;
         className="overflow-hidden"
       >
         <div className="pt-5 pb-2 text-slate-600 leading-relaxed">
-          <ul className="space-y-3 list-disc list-outside pl-5">
-            {t(selectedEquipment.usage, selectedEquipment.usageZh)
-              ?.split('\n')
-              .filter(item => item.trim() !== '')
-              .map((item: string, index: number) => (
-                <li key={index} className="pl-2">{item}</li>
-              ))}
-          </ul>
+          {equipmentDetails.purpose && <p className="whitespace-pre-line">{equipmentDetails.purpose}</p>}
+          {equipmentDetails.usageScenario && (
+            <p className="mt-2 whitespace-pre-line">
+              <strong>{t('Typical uses', '使用场景')}</strong>{' '}{equipmentDetails.usageScenario}
+            </p>
+          )}
         </div>
       </motion.div>
     )}
   </AnimatePresence>
 </div>
+)}
 
                 <div className="space-y-8">
                   {/* Technical Specs Table - ZJU Style */}
-                  <div>
+                  {selectedMetadata && <div>
                     <h4 className="font-bold text-slate-900 mb-4 flex items-center gap-2 border-b border-slate-100 pb-2">
                       <Info size={18} className="text-[#003366]" />
                       {t('Technical Specifications', '技术规格')}
                     </h4>
                     <div className="grid grid-cols-2 gap-y-3 text-sm">
                       <div className="text-slate-500">{t('Model', '型号')}</div>
-                      <div className="font-medium text-slate-900">{selectedEquipment.model || 'N/A'}</div>
+                      <div className="font-medium text-slate-900">{selectedMetadata.model || 'N/A'}</div>
                       <div className="text-slate-500">{t('Manufacturer', '制造商')}</div>
-                      <div className="font-medium text-slate-900">{selectedEquipment.manufacturer || 'N/A'}</div>
+                      <div className="font-medium text-slate-900">{selectedMetadata.manufacturer || 'N/A'}</div>
                       <div className="text-slate-500">{t('Location', '位置')}</div>
-                      <div className="font-medium text-slate-900">{t(selectedEquipment.location, selectedEquipment.locationZh) || 'N/A'}</div>
+                      <div className="font-medium text-slate-900">{t(selectedMetadata.location, selectedMetadata.locationZh) || 'N/A'}</div>
                       <div className="text-slate-500">{t('Asset ID', '资产编号')}</div>
-                      <div className="font-mono text-slate-900">{selectedEquipment.assetId || 'N/A'}</div>
+                      <div className="font-mono text-slate-900">{selectedMetadata.assetId || 'N/A'}</div>
                     </div>
-                  </div>
+                  </div>}
 
-                  <div>
-                    <h4 className="font-bold text-slate-900 mb-4 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <GraduationCap size={18} className="text-[#003366]" />
-                      {t('Operation Guide', '操作指南')}
-                    </h4>
-                    <ul className="space-y-4">
-                      {t(selectedEquipment.steps, selectedEquipment.stepsZh).map((step, i) => (
-                        <li key={i} className="flex gap-4 text-sm text-slate-600">
-                          <span className="flex-shrink-0 w-6 h-6 bg-blue-50 text-[#003366] rounded-lg flex items-center justify-center text-xs font-bold border border-blue-100">
-                            {i + 1}
-                          </span>
-                          <span className="pt-0.5">{step}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <OperationGuide key={`${equipmentDetails.id}:${language}`} token={canManageRecords ? authToken : undefined}
+                    language={language} details={equipmentDetails} onSaved={refreshDetail} />
 
-                  <div className="bg-amber-50 rounded-2xl p-6 border border-amber-100">
+                  {equipmentDetails.precautions && <div className="bg-amber-50 rounded-2xl p-6 border border-amber-100">
                     <h4 className="font-bold text-amber-900 mb-3 flex items-center gap-2">
                       <AlertTriangle size={18} className="text-amber-500" />
                       {t('Safety Precautions', '安全注意事项')}
                     </h4>
-                    <ul className="space-y-2">
-                      {t(selectedEquipment.safetyTips, selectedEquipment.safetyTipsZh).map((tip, i) => (
-                        <li key={i} className="text-sm text-amber-800 flex gap-3">
-                          <span className="text-amber-400 font-bold">•</span>
-                          {tip}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                    <p className="whitespace-pre-line text-sm text-amber-800">{equipmentDetails.precautions}</p>
+                  </div>}
                 </div>
+                </>)}
               </div>
             </motion.div>
           </div>

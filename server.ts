@@ -7,6 +7,8 @@ import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { studentRecordsRouter } from './student-records';
+import { equipmentRouter } from './equipment';
+import { equipmentManagementRouter } from './equipment-management';
 
 dotenv.config();
 
@@ -45,6 +47,7 @@ const apiLimiter = rateLimit({
 });
 
 app.use('/api', apiLimiter);
+app.use('/api/equipment', equipmentRouter(pool));
 
 type AuthenticatedRequest = express.Request & {
   user?: {
@@ -93,13 +96,16 @@ if (isProduction && jwtSecret === 'dev-only-change-this-secret') {
 const managementStudentId = Number(process.env.BIOLAB_ADMIN_STUDENT_ID);
 const managementStudentNumber = process.env.BIOLAB_ADMIN_STUDENT_NUMBER;
 
-app.use('/api/management', requireAuth, studentRecordsRouter(pool, (req: AuthenticatedRequest, res, next) => {
+const requireManager: express.RequestHandler = (req: AuthenticatedRequest, res, next) => {
   if (!req.user || !managementStudentNumber ||
       req.user.studentId !== managementStudentId || req.user.studentNumber !== managementStudentNumber) {
     return res.status(403).json({ message: 'Management access required.' });
   }
   next();
-}));
+};
+
+app.use('/api/management/equipment', requireAuth, requireManager, equipmentManagementRouter(pool));
+app.use('/api/management', requireAuth, studentRecordsRouter(pool, requireManager));
 
 app.get('/api/health', async (_req, res) => {
   try {
