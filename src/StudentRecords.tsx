@@ -4,18 +4,33 @@ import type { QuizAttemptSummary, Student } from './types';
 type Language = 'en' | 'zh';
 type StudentRow = Student & { createdAt: string };
 type AttemptRow = QuizAttemptSummary & { studentNumber: string; name: string };
-type RecordProps = { token: string; language: Language };
+type QuizReportRow = AttemptRow & { recordedAnswerCount: number; recordedCorrectCount: number };
+type EquipmentReportRow = {
+  id: number;
+  englishName: string | null;
+  chineseName: string | null;
+  englishStepCount: number;
+  chineseStepCount: number;
+  englishNumberingGapCount: number;
+  chineseNumberingGapCount: number;
+};
+export type RecordProps = { token: string; language: Language };
 
-const fieldStyle = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
-const buttonStyle = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
-const primaryButtonStyle = 'rounded-lg bg-[#003366] px-3 py-2 text-sm font-semibold text-white hover:bg-[#164a7c] disabled:opacity-50';
-const dateFormat = (value: string, language: Language) =>
+const recordsPaths = {
+  students: 'students', attempts: 'quiz-attempts', report: 'reports/quiz-attempts', equipmentReport: 'reports/equipment',
+  translations: 'equipment-translations', answers: 'quiz-answers',
+};
+
+export const fieldStyle = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
+export const buttonStyle = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
+export const primaryButtonStyle = 'rounded-lg bg-[#003366] px-3 py-2 text-sm font-semibold text-white hover:bg-[#164a7c] disabled:opacity-50';
+export const dateFormat = (value: string, language: Language) =>
   new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
 
-async function requestRecords(token: string, path: string, init?: RequestInit) {
+export async function requestRecords(token: string, path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(`/api/management/${path}`, { ...init, headers });
@@ -26,7 +41,7 @@ async function requestRecords(token: string, path: string, init?: RequestInit) {
   return response;
 }
 
-function useRecords<Row>(token: string, resource: 'students' | 'attempts') {
+export function useRecords<Row>(token: string, resource: keyof typeof recordsPaths) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,7 +52,7 @@ function useRecords<Row>(token: string, resource: 'students' | 'attempts') {
     setRows([]);
     setError('');
 
-    requestRecords(token, resource === 'students' ? 'students' : 'quiz-attempts', { signal: controller.signal })
+    requestRecords(token, recordsPaths[resource], { signal: controller.signal })
       .then(response => response.json())
       .then(data => {
         if (!controller.signal.aborted) setRows(data[resource]);
@@ -55,7 +70,7 @@ function useRecords<Row>(token: string, resource: 'students' | 'attempts') {
   return { rows, setRows, loading, error, setError };
 }
 
-function RecordsTable({ columns, children }: { columns: string[]; children: ReactNode }) {
+export function RecordsTable({ columns, children }: { columns: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
@@ -70,10 +85,11 @@ function RecordsTable({ columns, children }: { columns: string[]; children: Reac
   );
 }
 
-function RecordsPage({ title, language, search, setSearch, loading, error, notice, children }: {
+export function RecordsPage({ title, language, search, searchLabel, setSearch, loading, error, notice, children }: {
   title: string;
   language: Language;
   search: string;
+  searchLabel?: string;
   setSearch: (value: string) => void;
   loading: boolean;
   error: string;
@@ -85,7 +101,7 @@ function RecordsPage({ title, language, search, setSearch, loading, error, notic
     <section className="space-y-5" aria-labelledby="records-title">
       <h1 id="records-title" className="text-3xl font-bold text-[#003366]">{title}</h1>
       <label className="block max-w-sm text-sm font-semibold text-slate-700">
-        {t('Search by student number or name', '按学号或姓名搜索')}
+        {searchLabel ?? t('Search by student number or name', '按学号或姓名搜索')}
         <input type="search" className={`${fieldStyle} mt-1`} value={search} onChange={e => setSearch(e.target.value)} />
       </label>
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
@@ -165,7 +181,111 @@ export function StudentsForm({ token, language, onStudentUpdated }: RecordProps 
   );
 }
 
-export function QuizAttemptsForm({ token, language, onAttemptDeleted }: RecordProps & {
+export function QuizAttemptsReport({ token, language }: RecordProps) {
+  const t = (en: string, zh: string) => language === 'zh' ? zh : en;
+  const { rows, loading, error } = useRecords<QuizReportRow>(token, 'report');
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visibleRows = rows.filter(row => [row.name, row.studentNumber].some(value => value.toLowerCase().includes(query)));
+
+  return (
+    <RecordsPage title={t('Quiz Attempts Report', '测验成绩报表')} language={language} search={search}
+      setSearch={setSearch} loading={loading} error={error} notice="">
+      {!error && (visibleRows.length > 0 ? (
+        <RecordsTable columns={[t('Attempt', '记录编号'), t('Student', '学生'), t('Quiz type', '测验类别'),
+          t('Score', '分数'), t('Recorded answers', '已记录答案'), t('Correct answers', '答对题数'), t('Submitted', '提交时间')]}>
+          {visibleRows.map(row => (
+            <tr key={row.id}>
+              <td className="whitespace-nowrap tabular-nums">#{row.id}</td>
+              <td className="whitespace-nowrap font-medium text-slate-900">
+                {row.name}<span className="block font-normal text-slate-600">{row.studentNumber}</span>
+              </td>
+              <td>{row.quizType}</td>
+              <td className="whitespace-nowrap tabular-nums">{row.score} / {row.totalQuestions}</td>
+              <td className="whitespace-nowrap tabular-nums">{row.recordedAnswerCount} / {row.totalQuestions}</td>
+              <td className="tabular-nums">{row.recordedCorrectCount}</td>
+              <td className="whitespace-nowrap">{dateFormat(row.submittedAt, language)}</td>
+            </tr>
+          ))}
+        </RecordsTable>
+      ) : (
+        <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          {rows.length === 0 ? t('No quiz attempts have been recorded.', '暂无测验记录。')
+            : t('No attempts match the search.', '没有符合搜索条件的测验记录。')}
+        </p>
+      ))}
+    </RecordsPage>
+  );
+}
+
+export function EquipmentReport({ token, language }: RecordProps) {
+  const t = (en: string, zh: string) => language === 'zh' ? zh : en;
+  const { rows, loading, error } = useRecords<EquipmentReportRow>(token, 'equipmentReport');
+  const [search, setSearch] = useState('');
+  const [onlyIssues, setOnlyIssues] = useState(false);
+  const query = search.trim().replace(/^#/, '').toLowerCase();
+
+  const visible = rows.map(row => ({
+    row,
+    issues: [
+      row.englishStepCount === 0 ? t('Missing English steps', '缺少英文步骤')
+        : row.englishNumberingGapCount > 0 ? t(`English numbering gaps (${row.englishNumberingGapCount})`, `英文编号缺 ${row.englishNumberingGapCount} 个`) : null,
+      row.chineseStepCount === 0 ? t('Missing Chinese steps', '缺少中文步骤')
+        : row.chineseNumberingGapCount > 0 ? t(`Chinese numbering gaps (${row.chineseNumberingGapCount})`, `中文编号缺 ${row.chineseNumberingGapCount} 个`) : null,
+    ].filter(issue => issue !== null),
+  })).filter(({ row, issues }) =>
+    (!onlyIssues || issues.length > 0) &&
+    [String(row.id), row.englishName, row.chineseName].some(value => value?.toLowerCase().includes(query))
+  );
+
+  const emptyMessage = rows.length === 0 ? t('No equipment has been added.', '暂无器材。')
+    : onlyIssues && !query ? t('No devices have missing steps or numbering gaps.', '没有器材缺少步骤或存在编号断档。')
+      : t('No equipment matches these filters.', '没有符合筛选条件的器材。');
+
+  return (
+    <RecordsPage title={t('Equipment Report', '器材报表')} language={language} search={search}
+      searchLabel={t('Search by device name or ID', '按器材名称或编号搜索')}
+      setSearch={setSearch} loading={loading} error={error} notice="">
+      {!error && (
+        <>
+          <label className="flex w-fit items-center gap-2 text-sm font-semibold text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-[#003366]" checked={onlyIssues} onChange={event => setOnlyIssues(event.target.checked)} />
+            {t('Only show missing steps or gaps', '仅显示步骤缺失或编号断档')}
+          </label>
+          {visible.length > 0 ? (
+            <RecordsTable columns={[t('ID', '编号'), t('Equipment', '器材'), t('English steps', '英文步骤数'),
+              t('Chinese steps', '中文步骤数'), t('Step coverage', '步骤覆盖情况')]}>
+              {visible.map(({ row, issues }) => {
+                const name = t(row.englishName ?? '', row.chineseName ?? '') || row.englishName || row.chineseName
+                  || t('Unnamed device', '未命名器材');
+                const otherName = t(row.chineseName ?? '', row.englishName ?? '');
+                return (
+                  <tr key={row.id}>
+                    <td className="whitespace-nowrap tabular-nums">#{row.id}</td>
+                    <td className="font-medium text-slate-900">
+                      {name}
+                      {otherName && otherName !== name && <span className="block font-normal text-slate-600">{otherName}</span>}
+                    </td>
+                    <td className="tabular-nums">{row.englishStepCount}</td>
+                    <td className="tabular-nums">{row.chineseStepCount}</td>
+                    <td>
+                      {issues.length > 0 ? (
+                        <ul className="space-y-1 font-medium text-amber-800">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+                      ) : <span className="font-medium text-emerald-800">{t('Complete', '完整')}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </RecordsTable>
+          ) : <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">{emptyMessage}</p>}
+        </>
+      )}
+    </RecordsPage>
+  );
+}
+
+export function QuizAttemptsForm({ token, language, onViewAttempt, onAttemptDeleted }: RecordProps & {
+  onViewAttempt: (id: number) => void;
   onAttemptDeleted: (id: number) => void;
 }) {
   const t = (en: string, zh: string) => language === 'zh' ? zh : en;
@@ -236,7 +356,10 @@ export function QuizAttemptsForm({ token, language, onAttemptDeleted }: RecordPr
             <td>{row.quizType}</td>
             <td className="whitespace-nowrap">{row.score} / {row.totalQuestions}</td>
             <td className="whitespace-nowrap">{dateFormat(row.submittedAt, language)}</td>
-            <td>
+            <td className="space-x-2 whitespace-nowrap">
+              <button type="button" className={buttonStyle} disabled={deleting} onClick={() => onViewAttempt(row.id)}>
+                {t('View details', '查看详情')}
+              </button>
               <button type="button" className={buttonStyle} disabled={deleting}
                 onClick={() => { setConfirming(row); setNotice(''); }}>
                 {t('Remove', '移除')}

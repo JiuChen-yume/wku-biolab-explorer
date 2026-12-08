@@ -36,7 +36,8 @@ import { QuizAttemptSummary, Student, QuizSet, QuizQuestion } from './types';
 import { loadEquipmentCatalog, loadEquipmentDetails, type CatalogEquipment, type EquipmentDetails, type EquipmentLanguage } from './equipment-api';
 import { EquipmentControls, EquipmentEditor, OperationGuide } from './EquipmentManagement';
 import LoginPage from './LoginPage';
-import { QuizAttemptsForm, StudentsForm } from './StudentRecords';
+import { EquipmentReport, QuizAttemptsForm, QuizAttemptsReport, StudentsForm } from './StudentRecords';
+import { EquipmentTranslationsForm, QuizAnswersForm, QuizAttemptDetailsForm } from './AdditionalRecords';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -46,6 +47,11 @@ type Tab = 'home' | 'equipment' | 'tutorials' | 'safety' | 'quiz';
 
 const STUDENT_STORAGE_KEY = 'wku-student';
 const TOKEN_STORAGE_KEY = 'wku-auth-token';
+const quizReportPath = '/manage/reports';
+const equipmentReportPath = '/manage/reports/equipment';
+const attemptsPath = '/manage/quiz-attempts';
+const answersPath = '/manage/quiz-answers';
+const translationsPath = '/manage/equipment-translations';
 const categoryLabels: Record<string, string> = {
   All: '全部', Microscopy: '显微镜', Centrifugation: '离心', Molecular: '分子',
   General: '通用', Glassware: '玻璃器皿', Safety: '安全',
@@ -127,16 +133,38 @@ const currentQuizQuestions = activeQuizQuestions;
   const goTo = (path: string) => {
     window.history.pushState({}, '', path);
     setCurrentPath(path);
+    window.scrollTo(0, 0);
   };
 
-  const canManageRecords = Boolean(authToken && managementToken === authToken);
+  const followAppLink = (event: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    goTo(path);
+  };
+
+  const isSignedIn = Boolean(student && authToken);
+  const displayedTab = isSignedIn ? activeTab : 'home';
+  const canManageRecords = isSignedIn && managementToken === authToken;
   const isStudentsForm = currentPath === '/manage/students';
-  const isAttemptsForm = currentPath === '/manage/quiz-attempts';
-  const isRecordForm = isStudentsForm || isAttemptsForm;
+  const isAttemptsForm = currentPath === attemptsPath;
+  const isTranslationsForm = currentPath === translationsPath;
+  const isAnswersForm = currentPath === answersPath;
+  const attemptPathMatch = currentPath.match(/^\/manage\/quiz-attempts\/([1-9]\d*)$/);
+  const attemptId = attemptPathMatch ? Number(attemptPathMatch[1]) : null;
+  const isEquipmentReport = currentPath === equipmentReportPath;
+  const isReportsPage = currentPath === quizReportPath || isEquipmentReport;
+  const isRecordForm = isStudentsForm || isAttemptsForm || isTranslationsForm || isAnswersForm || attemptId !== null || isReportsPage;
 
   const selectTab = (tab: Tab) => {
-    if (isRecordForm) goTo('/');
     setActiveTab(tab);
+    if (!isSignedIn && tab !== 'home') goTo('/login');
+    else if (isRecordForm) goTo('/');
+  };
+
+  const openLogin = () => {
+    setActiveTab('home');
+    setAuthMode('login');
+    goTo('/login');
   };
 
   useEffect(() => {
@@ -237,14 +265,15 @@ const currentQuizQuestions = activeQuizQuestions;
   }, [activeTab]);
 
   useEffect(() => {
-    if ((!student || !authToken) && currentPath !== '/login') {
-      goTo('/login');
+    if (!isSignedIn && isRecordForm) {
+      window.history.replaceState({}, '', '/login');
+      setCurrentPath('/login');
     }
 
-    if (student && authToken && currentPath === '/login') {
+    if (isSignedIn && currentPath === '/login') {
       goTo('/');
     }
-  }, [student, authToken, currentPath]);
+  }, [isSignedIn, isRecordForm, currentPath]);
 
   useEffect(() => {
     if (!student || !authToken) return;
@@ -526,14 +555,14 @@ const currentQuizQuestions = activeQuizQuestions;
           </p>
           <div className="flex flex-wrap gap-4">
             <button 
-              onClick={() => setActiveTab('equipment')}
+              onClick={() => selectTab('equipment')}
               className="bg-[#C5B358] text-[#003366] px-8 py-4 rounded-2xl font-bold hover:bg-[#b3a24f] transition-all flex items-center gap-2 shadow-lg"
             >
               <BookOpen size={20} />
               {t('Equipment Catalog', '器材目录')}
             </button>
             <button 
-              onClick={() => setActiveTab('safety')}
+              onClick={() => selectTab('safety')}
               className="bg-white/10 backdrop-blur-sm border border-white/20 text-white px-8 py-4 rounded-2xl font-bold hover:bg-white/20 transition-all flex items-center gap-2"
             >
               <ShieldCheck size={20} />
@@ -552,7 +581,7 @@ const currentQuizQuestions = activeQuizQuestions;
             key={cat}
             onClick={() => {
               setSelectedCategory(cat);
-              setActiveTab('equipment');
+              selectTab('equipment');
             }}
             className="group bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-xl hover:border-[#003366]/20 transition-all text-left"
           >
@@ -1067,7 +1096,7 @@ const currentQuizQuestions = activeQuizQuestions;
     );
   };
 
-  if (!student || !authToken || currentPath === '/login') {
+  if (currentPath === '/login' || (!isSignedIn && isRecordForm)) {
     return (
       <LoginPage
         authMode={authMode}
@@ -1121,7 +1150,7 @@ const currentQuizQuestions = activeQuizQuestions;
                   onClick={() => selectTab(tab.id as Tab)}
                   className={cn(
                     "text-sm font-bold flex items-center gap-2 px-3 py-2 rounded-xl transition-all",
-                    !isRecordForm && activeTab === tab.id ? "text-[#003366] bg-blue-50" : "text-slate-500 hover:text-[#003366] hover:bg-slate-50"
+                    !isRecordForm && displayedTab === tab.id ? "text-[#003366] bg-blue-50" : "text-slate-500 hover:text-[#003366] hover:bg-slate-50"
                   )}
                 >
                   {tab.icon}
@@ -1137,16 +1166,20 @@ const currentQuizQuestions = activeQuizQuestions;
                   {language === 'en' ? '中文' : 'English'}
                 </button>
                 <button
-                  onClick={handleLogout}
+                  onClick={isSignedIn ? handleLogout : openLogin}
                   className="text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-600 transition-all text-slate-600 flex items-center gap-2"
                 >
-                  <LogOut size={14} />
-                  {t('Logout', '退出登录')}
+                  {isSignedIn ? <LogOut size={14} /> : <LogIn size={14} />}
+                  {isSignedIn ? t('Logout', '退出登录') : t('Log in', '登录')}
                 </button>
               </div>
             </div>
             <div className="md:hidden">
-              <Menu className="text-slate-600" />
+              {isSignedIn ? <Menu className="text-slate-600" /> : (
+                <button type="button" onClick={openLogin} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">
+                  <LogIn size={14} />{t('Log in', '登录')}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1157,15 +1190,15 @@ const currentQuizQuestions = activeQuizQuestions;
           <div className="mx-auto flex max-w-7xl flex-wrap gap-2 px-4 py-2 sm:px-6 lg:px-8">
             {[
               { path: '/manage/students', label: t('Students', '学生管理') },
-              { path: '/manage/quiz-attempts', label: t('Quiz Attempts', '测验记录') },
+              { path: attemptsPath, label: t('Quiz Attempts', '测验记录') },
+              { path: answersPath, label: t('Quiz Answers', '测验答案') },
+              { path: translationsPath, label: t('Equipment Translations', '器材翻译') },
+              { path: quizReportPath, label: t('Reports', '报表') },
             ].map(item => (
-              <a key={item.path} href={item.path} aria-current={currentPath === item.path ? 'page' : undefined}
-                onClick={event => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  goTo(item.path);
-                }}
-                className="rounded-lg px-3 py-2 text-sm font-semibold text-[#003366] hover:bg-blue-50 aria-[current=page]:bg-blue-50">
+              <a key={item.path} href={item.path} aria-current={currentPath === item.path ? 'page'
+                : ((item.path === quizReportPath && isReportsPage) || (item.path === attemptsPath && attemptId !== null)) ? 'location' : undefined}
+                onClick={event => followAppLink(event, item.path)}
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-[#003366] hover:bg-blue-50 aria-[current=page]:bg-blue-50 aria-[current=location]:bg-blue-50">
                 {item.label}
               </a>
             ))}
@@ -1176,7 +1209,30 @@ const currentQuizQuestions = activeQuizQuestions;
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {isRecordForm ? (
           <div key={currentPath}>
-            {isStudentsForm ? (
+            {isReportsPage ? (
+              <div className="space-y-6">
+                {canManageRecords && <nav aria-label={t('Available reports', '选择报表')} className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+                  {[
+                    { path: quizReportPath, label: t('Quiz Attempts Report', '测验成绩报表') },
+                    { path: equipmentReportPath, label: t('Equipment Report', '器材报表') },
+                  ].map(item => (
+                    <a key={item.path} href={item.path} aria-current={currentPath === item.path ? 'page' : undefined}
+                      onClick={event => followAppLink(event, item.path)}
+                      className="rounded-lg px-3 py-2 text-sm font-semibold text-[#003366] hover:bg-blue-50 aria-[current=page]:bg-[#003366] aria-[current=page]:text-white">
+                      {item.label}
+                    </a>
+                  ))}
+                </nav>}
+                {isEquipmentReport ? <EquipmentReport key={authToken} token={authToken} language={language} />
+                  : <QuizAttemptsReport key={authToken} token={authToken} language={language} />}
+              </div>
+            ) : isTranslationsForm ? (
+              <EquipmentTranslationsForm key={authToken} token={authToken} language={language} />
+            ) : isAnswersForm ? (
+              <QuizAnswersForm key={authToken} token={authToken} language={language} />
+            ) : attemptId !== null ? (
+              <QuizAttemptDetailsForm key={authToken} id={attemptId} token={authToken} language={language} onBack={() => goTo(attemptsPath)} />
+            ) : isStudentsForm ? (
               <StudentsForm key={authToken} token={authToken} language={language} onStudentUpdated={(id, name) => {
                 if (id === student.id) {
                   const updatedStudent = { ...student, name };
@@ -1185,24 +1241,24 @@ const currentQuizQuestions = activeQuizQuestions;
                 }
               }} />
             ) : (
-              <QuizAttemptsForm key={authToken} token={authToken} language={language}
+              <QuizAttemptsForm key={authToken} token={authToken} language={language} onViewAttempt={id => goTo(`${attemptsPath}/${id}`)}
                 onAttemptDeleted={id => setAttempts(current => current.filter(attempt => attempt.id !== id))} />
             )}
           </div>
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeTab}
+              key={displayedTab}
               initial={{ opacity: 0, x: 10 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -10 }}
               transition={{ duration: 0.2 }}
             >
-              {activeTab === 'home' && renderHome()}
-              {activeTab === 'equipment' && renderEquipment()}
-              {activeTab === 'tutorials' && renderTutorials()}
-              {activeTab === 'safety' && renderSafety()}
-              {activeTab === 'quiz' && renderQuiz()}
+              {displayedTab === 'home' && renderHome()}
+              {displayedTab === 'equipment' && renderEquipment()}
+              {displayedTab === 'tutorials' && renderTutorials()}
+              {displayedTab === 'safety' && renderSafety()}
+              {displayedTab === 'quiz' && renderQuiz()}
             </motion.div>
           </AnimatePresence>
         )}
@@ -1426,9 +1482,9 @@ const currentQuizQuestions = activeQuizQuestions;
             <div>
               <h4 className="font-bold text-slate-900 mb-4">{t('Quick Links', '快速链接')}</h4>
               <ul className="space-y-2 text-sm text-slate-500">
-                <li><button onClick={() => setActiveTab('equipment')} className="hover:text-emerald-600">{t('Equipment Wiki', '器材维基')}</button></li>
-                <li><button onClick={() => setActiveTab('tutorials')} className="hover:text-emerald-600">{t('Tutorials', '教学')}</button></li>
-                <li><button onClick={() => setActiveTab('safety')} className="hover:text-emerald-600">{t('Safety Protocols', '安全规范')}</button></li>
+                <li><button onClick={() => selectTab('equipment')} className="hover:text-emerald-600">{t('Equipment Wiki', '器材维基')}</button></li>
+                <li><button onClick={() => selectTab('tutorials')} className="hover:text-emerald-600">{t('Tutorials', '教学')}</button></li>
+                <li><button onClick={() => selectTab('safety')} className="hover:text-emerald-600">{t('Safety Protocols', '安全规范')}</button></li>
               </ul>
             </div>
             <div>
